@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.vercel/
+
+.env*
+!.env.example
+*.log
+
+# Local source brief and private documents
+/AI_Portfolio_Projects_Blueprint_Abid_Hussain.pdf
+/private/
