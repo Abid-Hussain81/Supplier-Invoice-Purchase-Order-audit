@@ -1,0 +1,33 @@
+{
+  "id": "SupplierInvoiceIntake01",
+  "name": "Supplier Auditor - PDF intake",
+  "active": false,
+  "nodes": [
+    {
+      "id": "receive-invoice",
+      "name": "Receive invoice PDF",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "supplier-invoice-intake",
+      "parameters": { "httpMethod": "POST", "path": "supplier-invoice-intake", "authentication": "headerAuth", "responseMode": "lastNode", "options": {} },
+      "credentials": { "httpHeaderAuth": { "id": "InvoiceAuditWebhookAuth", "name": "Invoice Audit Webhook Auth" } }
+    },
+    {
+      "id": "send-to-auditor",
+      "name": "Send to auditor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST", "url": "http://host.docker.internal:3097/api/invoices/ingest",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": { "timeout": 30000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "InvoiceAuditWebhookAuth", "name": "Invoice Audit Webhook Auth" } }
+    }
+  ],
+  "connections": { "Receive invoice PDF": { "main": [[{ "node": "Send to auditor", "type": "main", "index": 0 }]] } },
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none" }
+}

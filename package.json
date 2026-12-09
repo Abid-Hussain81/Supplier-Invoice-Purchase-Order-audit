@@ -1,0 +1,38 @@
+{
+  "name": "supplier-invoice-purchase-order-audit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "backend": "convex dev",
+    "seed": "convex run samplePurchase:seed",
+    "test": "node --test tests/sample-purchase.test.mjs tests/reconcile.test.mjs tests/pdf.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "convex": "^1.51.1",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "unpdf": "^3.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "convex-test": "^0.0.76",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "convex": {
+      "ws": "8.23.1"
+    }
+  }
+}

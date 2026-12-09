@@ -1,3 +1,3 @@
 # Verification
 
-Start with fixture-driven tests for the reconciliation rules. Verify PDF extraction, review decisions, and idempotent ingestion as those features are added.
+Run `npm test` to check the sample records, their links, and seed replay using Convex’s in-memory test backend. Add fixture-driven reconciliation tests when matching rules are introduced.

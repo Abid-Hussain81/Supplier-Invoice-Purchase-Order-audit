@@ -1,0 +1,45 @@
+{
+  "id": "SupplierInvoiceApprovals01",
+  "name": "Supplier Auditor - Approval notifications",
+  "active": false,
+  "nodes": [
+    {
+      "id": "schedule-approvals", "name": "Every five minutes", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] } }
+    },
+    {
+      "id": "dispatch-now", "name": "Dispatch now", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 220],
+      "webhookId": "supplier-invoice-approvals",
+      "parameters": { "httpMethod": "POST", "path": "supplier-invoice-approvals", "authentication": "headerAuth", "responseMode": "onReceived", "options": {} },
+      "credentials": { "httpHeaderAuth": { "id": "InvoiceAuditWebhookAuth", "name": "Invoice Audit Webhook Auth" } }
+    },
+    {
+      "id": "get-approvals", "name": "Read pending approvals", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [260, 100],
+      "parameters": {
+        "url": "http://host.docker.internal:3097/api/automation/notifications",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "options": { "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "InvoiceAuditWebhookAuth", "name": "Invoice Audit Webhook Auth" } }
+    },
+    {
+      "id": "split-approvals", "name": "One item per approval", "type": "n8n-nodes-base.splitOut", "typeVersion": 1, "position": [520, 100],
+      "parameters": { "fieldToSplitOut": "events", "options": {} }
+    },
+    {
+      "id": "record-approval", "name": "Record simulated notification", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [780, 100],
+      "parameters": {
+        "method": "POST", "url": "http://host.docker.internal:3097/api/automation/notifications",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ eventId: $json._id }) }}", "options": { "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "InvoiceAuditWebhookAuth", "name": "Invoice Audit Webhook Auth" } }
+    }
+  ],
+  "connections": {
+    "Every five minutes": { "main": [[{ "node": "Read pending approvals", "type": "main", "index": 0 }]] },
+    "Dispatch now": { "main": [[{ "node": "Read pending approvals", "type": "main", "index": 0 }]] },
+    "Read pending approvals": { "main": [[{ "node": "One item per approval", "type": "main", "index": 0 }]] },
+    "One item per approval": { "main": [[{ "node": "Record simulated notification", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none" }
+}
