@@ -15,6 +15,13 @@ test("does not invent amounts for an incomplete invoice", () => {
   assert.equal(result.success, false);
 });
 
+test("round-trips a sample PDF with a supplier name containing parentheses", async () => {
+  const sample = { ...demoInvoice, supplierName: "Northstar Packaging (demo)" };
+  const result = await readInvoicePdf(demoInvoicePdf(sample));
+  assert.equal(result.success, true);
+  assert.deepEqual(result.data, sample);
+});
+
 test("recognizes the browser origin even when Next normalizes its internal request URL", () => {
   const request = (origin) => new Request("http://localhost:3097/api/invoices/ingest", {
     headers: { Host: "127.0.0.1:3097", Origin: origin },

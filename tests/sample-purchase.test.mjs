@@ -100,3 +100,38 @@ test("loads the three linked records and reuses them when seed is run again", as
   assert.equal(auditEvents[0].invoiceId, invoice._id);
   assert.equal(auditEvents[0].action, "SAMPLE_SEEDED");
 });
+
+test("confirms a parsed invoice against existing records without storing a PDF", async () => {
+  const backend = convexTest(schema, modules);
+  const { invoiceId: seededId } = await backend.mutation(internal.samplePurchase.seed);
+  const [match] = await backend.query(api.purchases.matchOptions);
+  assert.equal(match.poNumber, "PO-1001");
+  assert.equal(match.receiptNumber, "GR-1001");
+
+  const data = {
+    invoiceNumber: "INV-UPLOAD-01", supplierName: match.supplierName, poNumber: "PO-DIFFERENT", currency: "USD",
+    items: [{ sku: "SKU-1001", quantity: 12, unitPriceCents: 1450 }],
+    subtotalCents: 17400, taxCents: 0, totalCents: 17400, warnings: ["Printed line total discrepancy."],
+  };
+  const input = { purchaseOrderId: match._id, data };
+  await assert.rejects(backend.mutation(api.purchases.saveExtractedInvoice, {
+    ...input, data: { ...data, items: [] },
+  }), /invalid/);
+
+  const { invoiceId } = await backend.mutation(api.purchases.saveExtractedInvoice, input);
+  await assert.rejects(backend.mutation(api.purchases.saveExtractedInvoice, input), /already exists/);
+  const saved = await backend.query(api.purchases.get, { invoiceId });
+  assert.equal(saved.invoice.status, "PENDING");
+  assert.equal(saved.invoice.source, undefined);
+  assert.equal(saved.purchaseOrder._id, match._id);
+  assert.equal(saved.deliveryReceipt.receiptNumber, "GR-1001");
+  assert.equal(saved.events[0].action, "PDF_INGESTED");
+  assert.equal((await backend.query(api.purchases.get, { invoiceId: seededId })).invoice.status, "PENDING");
+  assert.equal((await backend.query(api.purchases.matchOptions)).length, 1);
+
+  const result = await backend.mutation(api.purchases.audit, { invoiceId });
+  assert.equal(result.status, "NEEDS_REVIEW");
+  assert.ok(result.findings.some(({ code }) => code === "PO_NUMBER_MISMATCH"));
+  assert.ok(result.findings.some(({ code }) => code === "EXTRACTION_WARNING"));
+  assert.ok(result.findings.some(({ code }) => code === "PRICE_MISMATCH"));
+});

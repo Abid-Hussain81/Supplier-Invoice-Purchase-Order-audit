@@ -24,6 +24,7 @@ export default defineSchema({
     supplierName: v.string(),
     purchaseOrderId: v.optional(v.id("purchaseOrders")),
     extractedPoNumber: v.optional(v.string()),
+    extractionWarnings: v.optional(v.array(v.string())),
     currency: v.literal("USD"),
     items: v.array(pricedItem),
     subtotalCents: v.number(),

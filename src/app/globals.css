@@ -176,7 +176,7 @@ button:disabled { opacity: 0.58; cursor: default; }
   font-weight: 600;
 }
 
-.entry-fields input, .review-form textarea {
+.entry-fields input, .pdf-confirmation select, .review-form textarea {
   min-width: 0;
   padding: 0.55rem;
   color: #172133;
@@ -188,6 +188,15 @@ button:disabled { opacity: 0.58; cursor: default; }
 .pdf-upload input, .review-form textarea { width: 100%; min-width: 0; }
 .review-form textarea { resize: vertical; }
 .pdf-upload input::file-selector-button { margin-right: 0.5rem; }
+
+.pdf-review .entry-body {
+  max-height: min(70vh, 42rem);
+  overflow: auto;
+}
+
+.pdf-confirmation { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.pdf-confirmation .records, .pdf-confirmation .totals, .extracted-items { margin: 0; }
+.extracted-items { padding-left: 1.25rem; }
 
 .form-actions {
   display: flex;

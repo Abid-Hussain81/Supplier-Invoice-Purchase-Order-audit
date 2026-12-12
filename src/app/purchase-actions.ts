@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { InvoiceFields } from "../domain/invoice-fields";
 
 function readText(form: FormData, key: string) {
   const value = form.get(key);
@@ -57,6 +58,15 @@ export async function addPurchase(_previous: { error: string }, form: FormData) 
   }
 
   redirect(`/?invoice=${encodeURIComponent(invoiceId)}`);
+}
+
+export async function confirmPdfInvoice(purchaseOrderId: Id<"purchaseOrders">, data: InvoiceFields) {
+  try {
+    return await fetchMutation(api.purchases.saveExtractedInvoice, { purchaseOrderId, data });
+  } catch (error) {
+    return { error: error instanceof ConvexError && typeof error.data === "string"
+      ? error.data : "The invoice could not be saved. Try again." };
+  }
 }
 
 export async function runAudit(invoiceId: string, _previous: { error: string }) {

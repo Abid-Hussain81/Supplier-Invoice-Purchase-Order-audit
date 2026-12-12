@@ -7,6 +7,7 @@ import { localPdfEnabled } from "../server/local-workspace";
 import { AuditButton } from "./audit-button";
 import { DocumentPreview } from "./document-preview";
 import { PdfUpload } from "./pdf-upload";
+import { PdfInvoiceReview } from "./pdf-invoice-review";
 import { PurchaseForm } from "./purchase-form";
 import { PurchaseGlossary } from "./purchase-glossary";
 import { ReviewForm } from "./review-form";
@@ -60,9 +61,10 @@ export default async function Home({ searchParams }: {
     );
   }
 
-  const [{ invoice: requestedId }, entries] = await Promise.all([
+  const [{ invoice: requestedId }, entries, matches] = await Promise.all([
     searchParams,
     fetchQuery(api.purchases.list),
+    fetchQuery(api.purchases.matchOptions),
   ]);
   const selectedId = typeof requestedId === "string" ? requestedId : entries[0]?._id;
   const purchase = selectedId ? await fetchQuery(api.purchases.get, { invoiceId: selectedId }) : null;
@@ -87,6 +89,7 @@ export default async function Home({ searchParams }: {
             <p>Compare supplier invoices with purchase orders and delivery receipts.</p>
           </div>
           <div className="purchase-tools">
+            <PdfInvoiceReview key={"pdf-review:" + selectedId} matches={matches} />
             <PurchaseForm key={"manual:" + selectedId} />
             {showPdfTools && <PdfUpload key={"pdf:" + selectedId} />}
           </div>

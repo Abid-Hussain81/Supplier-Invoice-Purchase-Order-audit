@@ -1,18 +1,8 @@
 import { extractText, getDocumentProxy } from "unpdf";
-import { z } from "zod";
+import { invoiceFields } from "../domain/invoice-fields.ts";
 
 const centsFormat = "(?:USD[ \\t]*)?\\$?([0-9][0-9,]*\\.[0-9]{2})";
 const itemPattern = new RegExp(`^([A-Z0-9_.-]+)[ \\t]+(\\d+)[ \\t]+${centsFormat}[ \\t]+${centsFormat}$`, "i");
-const amount = z.number().int().min(0).max(100_000_000_000_000);
-const fields = z.object({
-  supplierName: z.string().trim().min(1).max(80), invoiceNumber: z.string().trim().min(1).max(80),
-  poNumber: z.string().trim().max(80), currency: z.literal("USD"),
-  items: z.array(z.object({
-    sku: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(1_000_000),
-    unitPriceCents: z.number().int().min(0).max(100_000_000),
-  })).min(1).max(100),
-  subtotalCents: amount, taxCents: amount, totalCents: amount, warnings: z.array(z.string()),
-});
 
 function money(value: string) {
   const [whole, cents] = value.replaceAll(",", "").split(".");
@@ -43,7 +33,7 @@ export function parseInvoiceText(text: string) {
   const invoiceNumber = label(/^invoice(?:\s+(?:number|no\.?|#))?\s*:\s*(.+)$/i)?.toUpperCase();
   const poNumber = label(/^(?:PO|purchase order)(?:\s+(?:number|no\.?|#))?\s*:\s*(.+)$/i) ?? "";
   const currency = label(/^currency\s*:\s*([A-Z]{3})$/i)?.toUpperCase();
-  return fields.safeParse({
+  return invoiceFields.safeParse({
     supplierName, invoiceNumber, poNumber, currency, items, warnings,
     subtotalCents: totals("subtotal"), taxCents: totals("tax"), totalCents: totals("total"),
   });

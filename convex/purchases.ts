@@ -2,6 +2,7 @@ import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { reconcileInvoice } from "../src/domain/reconcile.ts";
+import { invoiceFields } from "../src/domain/invoice-fields.ts";
 
 const purchaseFields = v.object({
   supplierName: v.string(),
@@ -18,6 +19,12 @@ const purchaseFields = v.object({
 });
 
 type PurchaseInput = Infer<typeof purchaseFields>;
+
+export const extractedInvoiceFields = v.object({
+  supplierName: v.string(), invoiceNumber: v.string(), poNumber: v.string(), currency: v.literal("USD"),
+  items: v.array(v.object({ sku: v.string(), quantity: v.number(), unitPriceCents: v.number() })),
+  subtotalCents: v.number(), taxCents: v.number(), totalCents: v.number(), warnings: v.array(v.string()),
+});
 
 export async function insertPurchase(
   db: MutationCtx["db"],
@@ -62,12 +69,15 @@ export async function readPurchase(db: QueryCtx["db"], invoice: Doc<"invoices">)
   }
   const [purchaseOrder, deliveryReceipt] = await Promise.all([
     db.get(purchaseOrderId),
-    db.query("deliveryReceipts")
-      .withIndex("by_purchase_order", (index) => index.eq("purchaseOrderId", purchaseOrderId))
-      .unique(),
+    receiptFor(db, purchaseOrderId),
   ]);
 
   return { invoice, purchaseOrder, deliveryReceipt };
+}
+
+function receiptFor(db: QueryCtx["db"], orderId: Doc<"purchaseOrders">["_id"]) {
+  return db.query("deliveryReceipts")
+    .withIndex("by_purchase_order", (index) => index.eq("purchaseOrderId", orderId)).unique();
 }
 
 export async function findDemoInvoice(db: QueryCtx["db"], invoiceId: string) {
@@ -107,16 +117,53 @@ export const create = mutation({
       throw new ConvexError("Unit prices and tax must be between $0 and $1,000,000 with up to two decimal places.");
     }
 
-    const sameNumber = await db.query("invoices")
-      .withIndex("by_invoice_number", (index) => index.eq("invoiceNumber", invoiceNumber))
-      .collect();
     const supplierKey = supplierName.toLowerCase();
-    if (sameNumber.some((invoice) => invoice.demoKey !== undefined && invoice.supplierName.toLowerCase() === supplierKey)) {
-      throw new ConvexError("An invoice with that number already exists for this supplier.");
-    }
-
+    await requireNewInvoice(db, invoiceNumber, supplierKey);
     const demoKey = JSON.stringify([supplierKey, invoiceNumber]);
     return insertPurchase(db, input, demoKey, "DEMO_ENTRY_CREATED");
+  },
+});
+
+async function requireNewInvoice(db: QueryCtx["db"], invoiceNumber: string, supplierKey: string) {
+  const sameNumber = await db.query("invoices")
+    .withIndex("by_invoice_number", (index) => index.eq("invoiceNumber", invoiceNumber)).collect();
+  if (sameNumber.some((invoice) => invoice.demoKey !== undefined && invoice.supplierName.toLowerCase() === supplierKey)) {
+    throw new ConvexError("An invoice with that number already exists for this supplier.");
+  }
+}
+
+export const matchOptions = query({
+  args: {},
+  handler: async ({ db }) => {
+    const orders = await db.query("purchaseOrders").order("desc").collect();
+    const matches = await Promise.all(orders.map(async ({ _id, poNumber, supplierName }) => {
+      const receipt = await receiptFor(db, _id);
+      return receipt ? { _id, poNumber, supplierName, receiptNumber: receipt.receiptNumber } : null;
+    }));
+    return matches.filter((match) => match !== null);
+  },
+});
+
+export const saveExtractedInvoice = mutation({
+  args: { purchaseOrderId: v.id("purchaseOrders"), data: extractedInvoiceFields },
+  handler: async ({ db }, { purchaseOrderId, data }) => {
+    const parsed = invoiceFields.safeParse(data);
+    if (!parsed.success) throw new ConvexError("The extracted invoice fields are invalid. Read the PDF again.");
+
+    const [order, receipt] = await Promise.all([db.get(purchaseOrderId), receiptFor(db, purchaseOrderId)]);
+    if (!order || !receipt) throw new ConvexError("Select an existing purchase order with a delivery receipt.");
+
+    const { poNumber, warnings, ...fields } = parsed.data;
+    const invoiceNumber = fields.invoiceNumber.toUpperCase();
+    const supplierKey = fields.supplierName.toLowerCase();
+    await requireNewInvoice(db, invoiceNumber, supplierKey);
+
+    const invoiceId = await db.insert("invoices", {
+      ...fields, invoiceNumber, purchaseOrderId, extractedPoNumber: poNumber,
+      extractionWarnings: warnings, status: "PENDING", demoKey: JSON.stringify([supplierKey, invoiceNumber]),
+    });
+    await db.insert("auditEvents", { invoiceId, actor: "SYSTEM", action: "PDF_INGESTED", occurredAt: Date.now() });
+    return { invoiceId };
   },
 });
 
@@ -171,8 +218,13 @@ export async function auditInvoice(db: MutationCtx["db"], invoice: Doc<"invoices
   const isDuplicate = sameNumber.some((candidate) => candidate._id !== invoice._id
     && candidate.demoKey !== undefined && candidate.supplierName.trim().toLowerCase() === supplier);
   const match = reconcileInvoice({ invoice, purchaseOrder, deliveryReceipt, isDuplicate });
-  const extractionFindings = (invoice.source?.warnings ?? []).map((message) => ({ code: "EXTRACTION_WARNING", message }));
+  const warnings = invoice.source?.warnings ?? invoice.extractionWarnings ?? [];
+  const extractionFindings = warnings.map((message) => ({ code: "EXTRACTION_WARNING", message }));
   const findings = [...match.findings, ...extractionFindings];
+  if (invoice.extractedPoNumber && purchaseOrder
+    && invoice.extractedPoNumber.toUpperCase() !== purchaseOrder.poNumber.toUpperCase()) {
+    findings.push({ code: "PO_NUMBER_MISMATCH", message: `The invoice lists ${invoice.extractedPoNumber}, but the linked purchase order is ${purchaseOrder.poNumber}.` });
+  }
   const status = findings.length ? "NEEDS_REVIEW" : "AUTO_APPROVED";
 
   await db.patch(invoice._id, { status, auditFindings: findings });

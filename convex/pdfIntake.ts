@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
-import { auditInvoice, findDemoInvoice } from "./purchases.ts";
+import { auditInvoice, extractedInvoiceFields, findDemoInvoice } from "./purchases.ts";
 
 function findByHash(db: QueryCtx["db"], hash: string) {
   return db.query("invoices").withIndex("by_source_hash", (index) => index.eq("sourceHash", hash)).unique();
@@ -28,11 +28,7 @@ export const save = internalMutation({
   args: {
     hash: v.string(), storageId: v.id("_storage"), filename: v.string(),
     isSample: v.boolean(),
-    data: v.object({
-      supplierName: v.string(), invoiceNumber: v.string(), poNumber: v.string(), currency: v.literal("USD"),
-      items: v.array(v.object({ sku: v.string(), quantity: v.number(), unitPriceCents: v.number() })),
-      subtotalCents: v.number(), taxCents: v.number(), totalCents: v.number(), warnings: v.array(v.string()),
-    }),
+    data: extractedInvoiceFields,
   },
   handler: async ({ db, storage }, { hash, storageId, filename, isSample, data }) => {
     const existing = await findByHash(db, hash);

@@ -34,7 +34,7 @@ export function PdfUpload() {
 
   return (
     <details className="entry-form pdf-upload" name="invoice-entry">
-      <summary>Upload invoice PDF</summary>
+      <summary>Archive PDF locally</summary>
       <div className="entry-body">
         <p>Use a text PDF in the <a href="/api/invoices/sample">sample layout</a>, up to 4 MB. The audit runs after import.</p>
         <form onSubmit={(event) => { event.preventDefault(); void upload(); }}>

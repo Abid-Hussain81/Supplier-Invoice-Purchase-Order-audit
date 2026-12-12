@@ -1,3 +1,5 @@
+import type { InvoiceFields } from "../domain/invoice-fields.ts";
+
 export const demoInvoice = {
   supplierName: "Harbor Demo Supplies",
   invoiceNumber: "INV-PDF-1001",
@@ -10,14 +12,20 @@ export const demoInvoice = {
   warnings: [],
 };
 
-export function demoInvoicePdf() {
+export function demoInvoicePdf(invoice: InvoiceFields = demoInvoice) {
+  const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
   const lines = [
-    "SYNTHETIC SUPPLIER INVOICE", `Supplier: ${demoInvoice.supplierName}`,
-    `Invoice: ${demoInvoice.invoiceNumber}`, `PO: ${demoInvoice.poNumber}`, "Currency: USD",
-    "SKU          Qty       Unit price       Line total", "PACK-PDF     10        $14.50           $145.00",
-    "Subtotal: $145.00", "Tax: $12.00", "Total: $157.00",
+    "SYNTHETIC SUPPLIER INVOICE", `Supplier: ${invoice.supplierName}`,
+    `Invoice: ${invoice.invoiceNumber}`, `PO: ${invoice.poNumber}`, "Currency: USD",
+    "SKU          Qty       Unit price       Line total",
+    ...invoice.items.map(({ sku, quantity, unitPriceCents }) =>
+      `${sku}     ${quantity}     ${usd(unitPriceCents)}     ${usd(quantity * unitPriceCents)}`),
+    `Subtotal: ${usd(invoice.subtotalCents)}`, `Tax: ${usd(invoice.taxCents)}`, `Total: ${usd(invoice.totalCents)}`,
   ];
-  const content = `BT /F1 13 Tf 50 760 Td 24 TL\n${lines.map((line, index) => `${index ? "T* " : ""}(${line}) Tj`).join("\n")}\nET\n`;
+  const content = `BT /F1 13 Tf 50 760 Td 24 TL\n${lines.map((line, index) => {
+    const escaped = line.replace(/[\\()]/g, "\\$&");
+    return `${index ? "T* " : ""}(${escaped}) Tj`;
+  }).join("\n")}\nET\n`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
