@@ -12,20 +12,18 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 
 export function PdfInvoiceReview({ matches }: { matches: Match[] }) {
   const router = useRouter();
-  const [file, setFile] = useState<File | null>(null);
   const [invoice, setInvoice] = useState<InvoiceFields | null>(null);
   const [selectedOrder, setSelectedOrder] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function readPdf(sample = false) {
-    if (!sample && !file) return;
+  async function readPdf(file?: File) {
     setBusy(true);
     setError("");
     setInvoice(null);
     setSelectedOrder("");
     try {
-      const sampleResponse = sample ? await fetch("/api/invoices/read", { cache: "no-store" }) : null;
+      const sampleResponse = file ? null : await fetch("/api/invoices/read", { cache: "no-store" });
       if (sampleResponse && !sampleResponse.ok) throw new Error("The sample PDF is unavailable.");
       const body = sampleResponse ? await sampleResponse.blob() : file;
       if (!body || body.size > invoicePdfByteLimit) {
@@ -78,17 +76,20 @@ export function PdfInvoiceReview({ matches }: { matches: Match[] }) {
       <summary>Upload invoice PDF</summary>
       <div className="entry-body" aria-busy={busy}>
         <p>Use sample data in this shared demo. Choose a <a href="/api/invoices/read">text PDF in the sample layout</a>, up to 4 MB and 10 pages.</p>
-        <form onSubmit={(event) => { event.preventDefault(); void readPdf(); }}>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const file = new FormData(event.currentTarget).get("invoice");
+          if (file instanceof File) void readPdf(file);
+        }}>
           <label>Invoice PDF
-            <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
+            <input name="invoice" type="file" accept="application/pdf,.pdf" required disabled={busy} onChange={() => {
               setInvoice(null);
               setError("");
             }} />
           </label>
           <div className="form-actions">
-            <button type="submit" className="primary-button" disabled={busy || !file}>Read PDF</button>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => void readPdf(true)}>Try sample PDF</button>
+            <button type="submit" className="primary-button" disabled={busy}>Read PDF</button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void readPdf()}>Try sample PDF</button>
           </div>
         </form>
         {invoice && (
